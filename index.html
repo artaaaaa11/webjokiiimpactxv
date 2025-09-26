@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Menu IMPACTXV Store</title>
+  <style>
+    :root{--accent:#ff5722;--muted:#666}
+    body{font-family:Inter, system-ui, Arial, sans-serif;margin:0;background:#f6f6f8;color:#111}
+    .app{max-width:1100px;margin:28px auto;padding:16px}
+    header{display:flex;align-items:center;justify-content:space-between}
+    h1{margin:0;font-size:20px}
+    .cart-btn{position:relative;background:var(--accent);color:white;border:none;padding:10px 14px;border-radius:8px;cursor:pointer}
+    .cart-count{position:absolute;right:-8px;top:-8px;background:#0f172a;color:#fff;border-radius:50%;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:12px}
+
+    .products{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:18px}
+    .card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 6px 16px rgba(15,23,42,0.06);display:flex;flex-direction:column}
+    .img{height:160px;background:#eee;border-radius:8px;margin-bottom:10px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+    .title{font-weight:600;margin-bottom:6px}
+    .price{color:var(--accent);font-weight:700;margin-bottom:8px}
+    .meta{font-size:13px;color:var(--muted);margin-bottom:10px}
+    .actions{margin-top:auto;display:flex;gap:8px}
+    .btn{flex:1;padding:8px;border-radius:8px;border:1px solid #ddd;background:#fff;cursor:pointer}
+    .btn.primary{background:var(--accent);color:#fff;border:0}
+
+    /* cart drawer */
+    .drawer{position:fixed;right:16px;top:64px;width:360px;max-width:calc(100% - 32px);background:#fff;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,0.18);padding:12px;display:none;z-index:40}
+    .drawer.open{display:block}
+    .drawer h3{margin:0 0 8px 0}
+    .cart-items{max-height:360px;overflow:auto;margin-bottom:10px}
+    .cart-row{display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed #eee}
+    .cart-row .title{font-weight:600}
+    .qty{display:flex;gap:6px;align-items:center}
+    .small{font-size:13px;color:var(--muted)}
+    .empty{padding:22px;text-align:center;color:var(--muted)}
+    .checkout{display:flex;justify-content:space-between;align-items:center}
+    .link{background:none;border:0;color:var(--accent);cursor:pointer}
+
+    /* responsive */
+    @media (max-width:640px){.drawer{left:16px;right:16px;top:auto;bottom:16px;width:auto;max-width:calc(100% - 32px)}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Menu IMPACTXV Store</h1>
+      <div>
+        <button id="openCart" class="cart-btn">Keranjang <span id="count" class="cart-count">0</span></button>
+      </div>
+    </header>
+
+    <main>
+      <section class="products" id="productGrid"></section>
+    </main>
+
+    <aside id="cartDrawer" class="drawer" aria-hidden="true">
+      <h3>Keranjang Anda</h3>
+      <div id="cartItems" class="cart-items"></div>
+      <div id="cartEmpty" class="empty">Belum ada barang di keranjang.</div>
+      <div class="checkout">
+        <div>
+          <div class="small">Total:</div>
+          <div id="totalPrice" style="font-weight:800">Rp 0</div>
+        </div>
+        <div>
+          <button id="clearCart" class="btn">Kosongkan</button>
+          <button id="checkoutBtn" class="btn primary">Checkout</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // Sample produk (di Shopee nyata ini dari server)
+    const PRODUCTS = [
+      {id:1, title:'Duit 1B', price:1000, seller:'IMPACTXV STORE', stock:10},
+      {id:2, title:'Duit 5B', price:4000, seller:'IMPACTXV STORE', stock:25},
+      {id:3, title:'Duit 10B', price:7000, seller:'IMPACTXV STORE', stock:5},
+      {id:4, title:'Duit 20B', price:15000, seller:'IMPACTXV STORE', stock:8},
+      {id:5, title:'Duit 30B', price:25000, seller:'IMPACTXV STORE', stock:12},
+      {id:6, title:'Duit 50B', price:40000, seller:'IMPACTXV STORE', stock:20},
+      {id:7, title:'Duit 100B', price:80000, seller:'IMPACTXV STORE', stock:20}
+    ];
+
+    // util
+    const formatRp = (n)=> 'Rp ' + n.toLocaleString('id-ID');
+
+    // CART state persisted in localStorage
+    const CART_KEY = 'demo_shopee_cart_v1';
+    let cart = loadCart();
+
+    function loadCart(){
+      try{const raw = localStorage.getItem(CART_KEY); return raw?JSON.parse(raw):{} }catch(e){return {}}}
+    function saveCart(){localStorage.setItem(CART_KEY, JSON.stringify(cart)); updateCartUI();}
+
+    // render products
+    const productGrid = document.getElementById('productGrid');
+    function renderProducts(){
+      productGrid.innerHTML = '';
+      PRODUCTS.forEach(p=>{
+        const el = document.createElement('div'); el.className='card';
+        el.innerHTML = `
+          <div class="img">Menu</div>
+            
+          <div class="title">${escapeHTML(p.title)}</div>
+          <div class="price">${formatRp(p.price)}</div>
+          <div class="meta">${p.seller} · Stok ${p.stock}</div>
+          <div class="actions">
+            <button class="btn" data-id="${p.id}" aria-label="Lihat">Lihat</button>
+            <button class="btn primary" data-add="${p.id}">Tambah</button>
+          </div>
+        `;
+        productGrid.appendChild(el);
+      });
+    }
+
+    // escape minimal
+    function escapeHTML(s){return String(s).replace(/[&<>"]+/g, (m)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]))}
+
+    // cart operations
+    function addToCart(productId, qty=1){
+      const p = PRODUCTS.find(x=>x.id===Number(productId)); if(!p) return;
+      const existing = cart[productId] || {id:p.id, qty:0, title:p.title, price:p.price};
+      const newQty = Math.min(p.stock, existing.qty + qty);
+      cart[productId] = {...existing, qty:newQty};
+      saveCart();
+      flashToast(`${p.title} ditambahkan ke keranjang`);
+    }
+
+    function removeFromCart(productId){delete cart[productId]; saveCart();}
+    function updateQty(productId, qty){
+      const p = PRODUCTS.find(x=>x.id===Number(productId)); if(!p) return;
+      const q = Math.max(0, Math.min(p.stock, Number(qty)||0));
+      if(q===0) delete cart[productId]; else cart[productId].qty = q;
+      saveCart();
+    }
+    function clearCart(){cart = {}; saveCart();}
+
+    // UI: cart drawer
+    const openBtn = document.getElementById('openCart');
+    const drawer = document.getElementById('cartDrawer');
+    const cartItemsEl = document.getElementById('cartItems');
+    const countEl = document.getElementById('count');
+    const totalPriceEl = document.getElementById('totalPrice');
+    const cartEmptyEl = document.getElementById('cartEmpty');
+    document.getElementById('clearCart').addEventListener('click', ()=>{ if(confirm('Kosongkan keranjang?')){ clearCart(); }});
+    document.getElementById('checkoutBtn').addEventListener('click', ()=>{ if(Object.keys(cart).length===0){alert('Keranjang kosong.');return;} alert('Simulasi checkout — total: '+ totalPriceEl.textContent); });
+
+    openBtn.addEventListener('click', ()=>{drawer.classList.toggle('open'); drawer.setAttribute('aria-hidden', !drawer.classList.contains('open'))});
+
+    function updateCartUI(){
+      const items = Object.values(cart);
+      const count = items.reduce((s,i)=>s+i.qty,0);
+      countEl.textContent = count;
+      // render items
+      cartItemsEl.innerHTML='';
+      if(items.length===0){cartEmptyEl.style.display='block'; cartItemsEl.style.display='none'; totalPriceEl.textContent = 'Rp 0'; return}
+      cartEmptyEl.style.display='none'; cartItemsEl.style.display='block';
+      let total = 0;
+      items.forEach(it=>{
+        total += it.qty * it.price;
+        const row = document.createElement('div'); row.className='cart-row';
+        row.innerHTML = `
+          <div style="flex:1">
+            <div class="title">${escapeHTML(it.title)}</div>
+            <div class="small">${formatRp(it.price)} · <span class=\"small\">Seller</span></div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;">
+            <div class="qty">
+              <button class="btn" data-dec="${it.id}">-</button>
+              <input data-qty="${it.id}" value="${it.qty}" min="1" style="width:44px;text-align:center;border:1px solid #eee;border-radius:6px;padding:6px" />
+              <button class="btn" data-inc="${it.id}">+</button>
+            </div>
+            <button class="link" data-remove="${it.id}">Hapus</button>
+          </div>
+        `;
+        cartItemsEl.appendChild(row);
+      });
+      totalPriceEl.textContent = formatRp(total);
+
+      // attach listeners inside cart
+      cartItemsEl.querySelectorAll('[data-inc]').forEach(b=>b.addEventListener('click', e=>{ const id=b.getAttribute('data-inc'); addToCart(id,1); }));
+      cartItemsEl.querySelectorAll('[data-dec]').forEach(b=>b.addEventListener('click', e=>{ const id=b.getAttribute('data-dec'); const cur = cart[id]?.qty||0; updateQty(id, Math.max(0, cur-1)); }));
+      cartItemsEl.querySelectorAll('[data-remove]').forEach(b=>b.addEventListener('click', e=>{ if(confirm('Hapus barang ini?')) removeFromCart(b.getAttribute('data-remove')); }));
+      cartItemsEl.querySelectorAll('input[data-qty]').forEach(inp=>{
+        inp.addEventListener('change', e=>{ const id=inp.getAttribute('data-qty'); updateQty(id, Number(inp.value)||1); });
+      });
+    }
+
+    // product grid listeners (delegation)
+    productGrid.addEventListener('click', (e)=>{
+      const add = e.target.closest('[data-add]');
+      if(add){ addToCart(add.getAttribute('data-add'),1); return }
+      const view = e.target.closest('[data-id]');
+      if(view){ alert('Preview produk (demo): '+ view.getAttribute('data-id')); }
+    });
+
+    // small toast
+    function flashToast(txt, ms=1200){
+      const t = document.createElement('div');
+      t.textContent = txt; t.style.position='fixed'; t.style.left='50%'; t.style.transform='translateX(-50%)'; t.style.bottom='24px'; t.style.padding='10px 14px'; t.style.background='#111'; t.style.color='#fff'; t.style.borderRadius='10px'; t.style.boxShadow='0 6px 20px rgba(0,0,0,0.2)'; t.style.zIndex=60; document.body.appendChild(t);
+      setTimeout(()=>{ t.style.transition='opacity 300ms'; t.style.opacity='0'; setTimeout(()=>t.remove(),300); }, ms);
+    }
+
+    // init
+    renderProducts(); updateCartUI();
+
+    // keyboard: Esc close drawer
+    window.addEventListener('keydown', (e)=>{ if(e.key==='Escape'){ drawer.classList.remove('open'); drawer.setAttribute('aria-hidden','true'); }});
+
+    // expose for console/testing
+    window._demo = {addToCart, removeFromCart, updateQty, clearCart, cart};
+  </script>
+</body>
+</html>
+<div class="actions">
+  <button class="btn" data-id="${p.id}" aria-label="Lihat">Lihat</button>
+  <button class="btn primary" data-add="${p.id}">Tambah</button>
+  <button class="btn" data-store="${p.seller}">Kunjungi Toko</button>
+</div>
